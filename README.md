@@ -1,0 +1,177 @@
+# White & Gold AI Solutions — Leads API
+
+A Node.js and Express REST API for creating and managing real estate leads. It uses Supabase PostgreSQL, Zod validation, API-key authentication, and Jest/Supertest tests.
+
+## Features
+
+- Create and retrieve leads; filter lists by status or source with bounded pagination.
+- Normalize Canadian phone numbers to E.164 and detect duplicate numbers.
+- Update lead status and append timestamped notes.
+- Require an API key for every application endpoint.
+- Return consistent JSON errors without exposing database details.
+
+## Technology and layout
+
+CommonJS JavaScript, Express, Supabase JS, Zod, Jest, Supertest, and Nodemon.
+
+```text
+src/
+  app.js
+  index.js
+  config/                 # environment and Supabase client
+  middleware/             # API key, validation, 404, and errors
+  modules/leads/
+    leads.routes.js
+    leads.controller.js
+    leads.service.js
+    leads.repository.js
+    leads.validation.js
+  utils/                  # ApiError and ApiResponse
+tests/leads/              # API tests for the Leads module
+supabase/schema.sql       # PostgreSQL table, indexes, trigger, and RPC
+```
+
+Request flow: route validation runs first, the controller translates HTTP input into a service call, the service applies business rules, and the repository talks to Supabase. This keeps database and status-transition logic out of Express handlers.
+
+- **Routes** bind endpoints, middleware, and controller methods.
+- **Controller** reads validated request data and formats the HTTP response.
+- **Service** enforces duplicate and status-transition rules.
+- **Repository** contains Supabase queries and database calls.
+- **Validation** defines reusable Zod schemas and normalizes phone input.
+
+## Local setup
+
+Requires Node.js 20 or newer.
+
+```powershell
+npm install
+Copy-Item .env.example .env
+```
+
+Set the variables in `.env`:
+
+| Variable | Purpose |
+| --- | --- |
+| `PORT` | Local port; defaults to `3000`. |
+| `API_KEY` | Random API key, at least 32 characters. |
+| `SUPABASE_URL` | Supabase project URL. |
+| `SUPABASE_SECRET_KEY` | Server-only Supabase secret key. The legacy `SUPABASE_SERVICE_ROLE_KEY` is accepted as a fallback. |
+| `ALLOWED_ORIGINS` | Optional comma-separated browser origins. Empty disables cross-origin browser access. |
+
+Generate an API key with `node -p "require('node:crypto').randomBytes(32).toString('hex')"`, then put its output in `.env`. Keep `.env` private; it is ignored by Git. Never put the Supabase secret key in frontend code or commit it.
+
+Run the server:
+
+```powershell
+npm run dev
+```
+
+`GET /health` confirms that Express is responding. Lead requests need the Supabase project URL and server-side key configured as well.
+
+## Database setup
+
+In the Supabase SQL Editor, run [`supabase/schema.sql`](supabase/schema.sql). It creates `public.leads`, enables row-level security, adds indexes, maintains `updated_at`, and creates the `patch_lead` RPC used for atomic status/note updates.
+
+The table uses a UUID primary key; `numeric(12,2)` for CAD budgets; checked source/status values; and a JSONB array for notes. A unique constraint on normalized phone numbers prevents duplicate leads without treating a name as a unique identity. This can flag two real people who share a household or business number, so the API returns `409` for a duplicate and leaves the original record untouched.
+
+Indexes support newest-first pagination and status/source filtering. The API defaults to page 1 with 10 rows and caps each page at 100 rows. Notes are append-only through the application: the database function adds a timestamped entry atomically, avoiding lost updates when two notes arrive close together.
+
+## Authentication and endpoints
+
+Send `x-api-key: <API_KEY>` with every request, including `/` and `/health`. A missing or invalid key returns `401`.
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| `GET` | `/` | API status. |
+| `GET` | `/health` | Process health check. |
+| `POST` | `/api/leads` | Create a lead. |
+| `GET` | `/api/leads` | List/filter/paginate leads. |
+| `GET` | `/api/leads/:id` | Retrieve one lead. |
+| `PATCH` | `/api/leads/:id` | Change status, append a note, or both. |
+
+Create request:
+
+```json
+{
+  "name": "Avery Chen",
+  "phone": "(416) 234-5678",
+  "source": "website",
+  "email": "avery@example.com",
+  "budget": 750000,
+  "looking_for": "Detached home"
+}
+```
+
+Canadian phone input is parsed with the `CA` region and stored as E.164 (for example, `+14162345678`). Invalid or non-Canadian numbers are rejected. Name, phone, and source are required; email, budget, and `looking_for` are optional. Budget must be non-negative CAD with at most two decimal places. The database sets status to `new` and creates timestamps.
+
+List examples:
+
+```text
+GET /api/leads
+GET /api/leads?status=new&source=instagram&page=1&limit=10
+```
+
+Valid sources: `website`, `instagram`, `facebook`, `phone`, `referral`. Valid statuses: `new`, `contacted`, `qualified`, `closed_won`, `closed_lost`.
+
+Status transitions:
+
+| Current | Allowed next statuses |
+| --- | --- |
+| `new` | `new`, `contacted`, `closed_lost` |
+| `contacted` | `contacted`, `qualified`, `closed_lost` |
+| `qualified` | `qualified`, `closed_won`, `closed_lost` |
+| `closed_won` | `closed_won` |
+| `closed_lost` | `closed_lost` |
+
+Closed states are terminal. A same-status update is allowed. Example PATCH body:
+
+```json
+{ "status": "contacted", "note": "Called buyer; requested a viewing." }
+```
+
+Success responses use `{ "success": true, "message": "...", "data": ... }`; list responses also include `meta` with page, limit, total, total pages, and next/previous flags. Errors use `{ "success": false, "message": "...", "errors": [...] }` when field details apply. Duplicate numbers return `409`, missing leads `404`, and unexpected server/database errors return a safe `500` message.
+
+Example success response:
+
+```json
+{
+  "success": true,
+  "message": "Lead created successfully",
+  "data": {
+    "id": "550e8400-e29b-41d4-a716-446655440000",
+    "name": "Avery Chen",
+    "phone": "+14162345678",
+    "source": "website",
+    "status": "new",
+    "notes": []
+  }
+}
+```
+
+Validation errors include field details, for example `{ "success": false, "message": "Validation failed", "errors": [{ "field": "email", "message": "Invalid email address" }] }`.
+
+### Manual Postman check
+
+Create a request to `http://localhost:3000/health` and add `x-api-key` in the **Headers** tab using the value in your local `.env`. For lead requests, use `http://localhost:3000/api/leads`, choose the method from the endpoint table, set **Body → raw → JSON** for POST/PATCH, and send the request body shown above. Try the list filters in the URL bar. Do not export or share a collection containing real keys.
+
+## Tests
+
+```powershell
+npm test
+```
+
+Jest and Supertest exercise authentication, validation, duplicate handling, filters, pagination, lookup, updates, notes, and safe errors. The tests mock the repository, so they do not require a live Supabase project. Apply the SQL schema and configure Supabase credentials to verify the real database integration.
+
+## Vercel deployment
+
+The Express app is exported from `src/index.js`, which Vercel recognizes as an Express entry point. Import the repository into Vercel, add `API_KEY`, `SUPABASE_URL`, and `SUPABASE_SECRET_KEY` as server environment variables, then deploy. Add `ALLOWED_ORIGINS` only if a browser client needs cross-origin access. Do not deploy before tests pass and the schema has been applied.
+
+After deployment, call `GET /health` and the lead endpoints using the deployed URL and the `x-api-key` header. Keep the API key and Supabase secret out of Postman shared exports and source control.
+
+## AI usage and review notes
+
+AI initially scaffolded a direct `pg` connection even though this assessment specifies Supabase JS. That mismatch was caught during review; the PostgreSQL pool was removed, health was decoupled from database access, and the repository now uses `@supabase/supabase-js`. The lesson was to check generated dependencies against the requested stack and keep process health independent from database health.
+
+## Limitations and next improvements
+
+The API currently uses one shared API key. A production multi-client service should add per-client keys, rotation/revocation, rate limiting, and audit logs. Automated tests mock Supabase; a separate integration test against a disposable project would provide additional database coverage.
