@@ -52,7 +52,7 @@ Create `.env` in the project root and set these variables:
 | Variable | Purpose |
 | --- | --- |
 | `PORT` | Local port; defaults to `3000`. |
-| `API_KEY` | Random API key, at least 32 characters. |
+| `API_KEY` | Random server key, at least 32 characters. In Vercel, use this exact environment-variable name; requests send its value in the `x-api-key` header. |
 | `SUPABASE_URL` | Supabase project URL. |
 | `SUPABASE_PUBLISHABLE_KEY` | Publishable key. Available for public/client integrations; this server uses its secret key for database access. |
 | `SUPABASE_SECRET_KEY` | Server-only Supabase secret key. The legacy `SUPABASE_SERVICE_ROLE_KEY` is accepted as a fallback. |
@@ -161,7 +161,7 @@ Automated tests are currently not included. `npm test` exits with `No tests foun
 
 ## Vercel deployment
 
-The Express app is exported from `src/index.js`, which Vercel recognizes as an Express entry point. Import the repository into Vercel, add `API_KEY`, `SUPABASE_URL`, and `SUPABASE_SECRET_KEY` as server environment variables, then deploy. Add `ALLOWED_ORIGINS` only if a browser client needs cross-origin access. Do not deploy before tests pass and the schema has been applied.
+The Express app is exported from `src/index.js`, which Vercel recognizes as an Express entry point. Import the repository into Vercel, add `API_KEY`, `SUPABASE_URL`, and `SUPABASE_SECRET_KEY` as server environment variables, then deploy. The environment variable is named `API_KEY`; send the same API key value in the `x-api-key` request header. Select the environment you deploy to and redeploy after changing variables. Add `ALLOWED_ORIGINS` only if a browser client needs cross-origin access. Apply the schema before using lead endpoints.
 
 After deployment, call `GET /health` and the lead endpoints using the deployed URL and the `x-api-key` header. Keep the API key and Supabase secret out of Postman shared exports and source control.
 
