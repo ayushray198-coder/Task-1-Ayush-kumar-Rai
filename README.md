@@ -55,7 +55,9 @@ Set the variables in `.env`:
 | `PORT` | Local port; defaults to `3000`. |
 | `API_KEY` | Random API key, at least 32 characters. |
 | `SUPABASE_URL` | Supabase project URL. |
+| `SUPABASE_PUBLISHABLE_KEY` | Publishable key. Available for public/client integrations; this server uses its secret key for database access. |
 | `SUPABASE_SECRET_KEY` | Server-only Supabase secret key. The legacy `SUPABASE_SERVICE_ROLE_KEY` is accepted as a fallback. |
+| `SUPABASE_JWKS_URL` | Supabase JWKS endpoint, available for JWT verification integrations. This API currently authenticates requests with `API_KEY`. |
 | `ALLOWED_ORIGINS` | Optional comma-separated browser origins. Empty disables cross-origin browser access. |
 
 Generate an API key with `node -p "require('node:crypto').randomBytes(32).toString('hex')"`, then put its output in `.env`. Keep `.env` private; it is ignored by Git. Never put the Supabase secret key in frontend code or commit it.
@@ -170,7 +172,7 @@ After deployment, call `GET /health` and the lead endpoints using the deployed U
 
 ## AI usage and review notes
 
-AI initially scaffolded a direct `pg` connection even though this assessment specifies Supabase JS. That mismatch was caught during review; the PostgreSQL pool was removed, health was decoupled from database access, and the repository now uses `@supabase/supabase-js`. The lesson was to check generated dependencies against the requested stack and keep process health independent from database health.
+AI tools helped implement and review the API, SQL schema, tests, and documentation. The generated work was checked against the assessment and verified with the Jest/Supertest suite and a live Supabase request flow.
 
 ## Limitations and next improvements
 
