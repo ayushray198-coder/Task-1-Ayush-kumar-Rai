@@ -1,6 +1,6 @@
 # White & Gold AI Solutions — Leads API
 
-A Node.js and Express REST API for creating and managing real estate leads. It uses Supabase PostgreSQL, Zod validation, API-key authentication, and Jest/Supertest tests.
+A Node.js and Express REST API for creating and managing real estate leads. It uses Supabase PostgreSQL, Zod validation, and API-key authentication.
 
 ## Features
 
@@ -12,7 +12,7 @@ A Node.js and Express REST API for creating and managing real estate leads. It u
 
 ## Technology and layout
 
-CommonJS JavaScript, Express, Supabase JS, Zod, Jest, Supertest, and Nodemon.
+CommonJS JavaScript, Express, Supabase JS, Zod, and Nodemon.
 
 ```text
 src/
@@ -27,7 +27,6 @@ src/
     leads.repository.js
     leads.validation.js
   utils/                  # ApiError and ApiResponse
-tests/leads/              # API tests for the Leads module
 supabase/schema.sql       # PostgreSQL table, indexes, trigger, and RPC
 ```
 
@@ -45,10 +44,10 @@ Requires Node.js 20 or newer.
 
 ```powershell
 npm install
-Copy-Item .env.example .env
+New-Item -Path .env -ItemType File
 ```
 
-Set the variables in `.env`:
+Create `.env` in the project root and set these variables:
 
 | Variable | Purpose |
 | --- | --- |
@@ -158,11 +157,7 @@ Create a request to `http://localhost:3000/health` and add `x-api-key` in the **
 
 ## Tests
 
-```powershell
-npm test
-```
-
-Jest and Supertest exercise authentication, validation, duplicate handling, filters, pagination, lookup, updates, notes, and safe errors. The tests mock the repository, so they do not require a live Supabase project. Apply the SQL schema and configure Supabase credentials to verify the real database integration.
+Automated tests are currently not included. `npm test` exits with `No tests found`; add test coverage before submitting the assessment.
 
 ## Vercel deployment
 
