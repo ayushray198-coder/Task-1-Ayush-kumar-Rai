@@ -3,6 +3,9 @@ const env = require('../config/env');
 const ApiError = require('../utils/ApiError');
 
 function apiKeyMiddleware(req, _res, next) {
+  // API_KEY is optional for simple deployments. When omitted, the API is public.
+  if (!env.apiKey) return next();
+
   const providedKey = req.get('x-api-key');
 
   if (typeof providedKey !== 'string') {

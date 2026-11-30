@@ -7,7 +7,7 @@ A Node.js and Express REST API for creating and managing real estate leads. It u
 - Create and retrieve leads; filter lists by status or source with bounded pagination.
 - Normalize Canadian phone numbers to E.164 and detect duplicate numbers.
 - Update lead status and append timestamped notes.
-- Require an API key for every application endpoint.
+- Optionally protect every application endpoint with an API key.
 - Return consistent JSON errors without exposing database details.
 
 ## Technology and layout
@@ -52,14 +52,14 @@ Create `.env` in the project root and set these variables:
 | Variable | Purpose |
 | --- | --- |
 | `PORT` | Local port; defaults to `3000`. |
-| `API_KEY` | Random server key, at least 32 characters. In Vercel, use this exact environment-variable name; requests send its value in the `x-api-key` header. |
+| `API_KEY` | Optional. If set, use a random key with at least 32 characters and send it in the `x-api-key` header. If omitted, endpoints are public and no request header is needed. |
 | `SUPABASE_URL` | Supabase project URL. |
 | `SUPABASE_PUBLISHABLE_KEY` | Publishable key. Available for public/client integrations; this server uses its secret key for database access. |
 | `SUPABASE_SECRET_KEY` | Server-only Supabase secret key. The legacy `SUPABASE_SERVICE_ROLE_KEY` is accepted as a fallback. |
-| `SUPABASE_JWKS_URL` | Supabase JWKS endpoint, available for JWT verification integrations. This API currently authenticates requests with `API_KEY`. |
+| `SUPABASE_JWKS_URL` | Supabase JWKS endpoint, available for JWT verification integrations. This API uses optional `API_KEY` authentication. |
 | `ALLOWED_ORIGINS` | Optional comma-separated browser origins. Empty disables cross-origin browser access. |
 
-Generate an API key with `node -p "require('node:crypto').randomBytes(32).toString('hex')"`, then put its output in `.env`. Keep `.env` private; it is ignored by Git. Never put the Supabase secret key in frontend code or commit it.
+To enable API-key authentication, generate a key with `node -p "require('node:crypto').randomBytes(32).toString('hex')"`, then put its output in `.env`. Leave `API_KEY` unset to run without request-key authentication. Keep `.env` private; it is ignored by Git. Never put the Supabase secret key in frontend code or commit it.
 
 Run the server:
 
@@ -79,7 +79,7 @@ Indexes support newest-first pagination and status/source filtering. The API def
 
 ## Authentication and endpoints
 
-Send `x-api-key: <API_KEY>` with every request, including `/` and `/health`. A missing or invalid key returns `401`.
+When `API_KEY` is set, send `x-api-key: <API_KEY>` with every request, including `/` and `/health`; a missing or invalid key returns `401`. When `API_KEY` is unset, requests do not need that header and the endpoints are publicly accessible.
 
 | Method | Path | Purpose |
 | --- | --- | --- |
@@ -161,9 +161,9 @@ Automated tests are currently not included. `npm test` exits with `No tests foun
 
 ## Vercel deployment
 
-The Express app is exported from `src/index.js`, which Vercel recognizes as an Express entry point. Import the repository into Vercel, add `API_KEY`, `SUPABASE_URL`, and `SUPABASE_SECRET_KEY` as server environment variables, then deploy. The environment variable is named `API_KEY`; send the same API key value in the `x-api-key` request header. Select the environment you deploy to and redeploy after changing variables. Add `ALLOWED_ORIGINS` only if a browser client needs cross-origin access. Apply the schema before using lead endpoints.
+The Express app is exported from `src/index.js`, which Vercel recognizes as an Express entry point. Import the repository into Vercel and add `SUPABASE_URL` and `SUPABASE_SECRET_KEY` as server environment variables before deploying. `API_KEY` is optional: omit it for public endpoints, or set a random value of at least 32 characters and send that value in the `x-api-key` request header. Select the environment you deploy to and redeploy after changing variables. Add `ALLOWED_ORIGINS` only if a browser client needs cross-origin access. Apply the schema before using lead endpoints.
 
-After deployment, call `GET /health` and the lead endpoints using the deployed URL and the `x-api-key` header. Keep the API key and Supabase secret out of Postman shared exports and source control.
+After deployment, call `GET /health` and the lead endpoints using the deployed URL. Include the `x-api-key` header only if you configured `API_KEY`. Keep the API key and Supabase secret out of Postman shared exports and source control.
 
 ## AI usage and review notes
 
@@ -171,4 +171,4 @@ AI tools helped implement and review the API, SQL schema, tests, and documentati
 
 ## Limitations and next improvements
 
-The API currently uses one shared API key. A production multi-client service should add per-client keys, rotation/revocation, rate limiting, and audit logs. Automated tests mock Supabase; a separate integration test against a disposable project would provide additional database coverage.
+API-key authentication is optional; deployments without `API_KEY` expose all endpoints publicly. For production, configure a key or add another authentication mechanism, along with rate limiting and audit logs. Automated tests mock Supabase; a separate integration test against a disposable project would provide additional database coverage.
